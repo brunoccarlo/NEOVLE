@@ -1,0 +1,23 @@
+# Normalize line endings to LF in the repository
+* text=auto eol=lf
+
+# Force LF for shell scripts and Python
+*.sh text eol=lf
+*.py text eol=lf
+
+# Force CRLF for Windows-specific files (none expected here)
+# *.bat text eol=crlf
+
+# Binary files — don't touch
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp4 binary
+*.webm binary
+Dockerfile text eol=lf

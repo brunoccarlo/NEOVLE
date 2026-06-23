@@ -1,66 +1,106 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+'use client';
+
+import React from 'react';
+import { Film, ImageIcon, Zap } from 'lucide-react';
+import { ProjectProvider, useProject } from '@/store';
+import type { AppMode } from '@/types';
+
+import ViewsPanel from '@/components/sidebar/ViewsPanel';
+import DisplayProfilePanel from '@/components/sidebar/DisplayProfilePanel';
+import CalibrationPanel from '@/components/sidebar/CalibrationPanel';
+import ExportPanel from '@/components/sidebar/ExportPanel';
+import SyncPanel from '@/components/sidebar/SyncPanel';
+
+import VideoPreview from '@/components/workspace/VideoPreview';
+import Timeline from '@/components/workspace/Timeline';
+import ViewThumbnails from '@/components/workspace/ViewThumbnails';
+
+function AppContent() {
+  const { state, dispatch } = useProject();
+  const { mode, views, images, profile } = state;
+
+  const setMode = (m: AppMode) => dispatch({ type: 'SET_MODE', payload: m });
+
+  const viewCount = mode === 'video' ? views.length : images.length;
+
+  return (
+    <div className="app-shell">
+      {/* ============== SIDEBAR ============== */}
+      <aside className="sidebar">
+        <div className="sidebar-header">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="logo">NEOVLE</div>
+              <div className="logo-sub">Lenticular Video Production</div>
+            </div>
+            <div className="badge badge-primary">
+              <Zap size={10} />
+              v2.0
+            </div>
+          </div>
+
+          {/* Mode switcher */}
+          <div className="mode-switcher" style={{ marginTop: 'var(--space-3)' }}>
+            <button
+              className={`mode-btn ${mode === 'video' ? 'active' : ''}`}
+              onClick={() => setMode('video')}
+            >
+              <Film size={14} />
+              Vídeo
+            </button>
+            <button
+              className={`mode-btn ${mode === 'image' ? 'active' : ''}`}
+              onClick={() => setMode('image')}
+            >
+              <ImageIcon size={14} />
+              Imagem
+            </button>
+          </div>
+        </div>
+
+        <div className="sidebar-content">
+          <ViewsPanel />
+          {mode === 'video' && views.length >= 2 && <SyncPanel />}
+          <DisplayProfilePanel />
+          <CalibrationPanel />
+          <ExportPanel />
+        </div>
+      </aside>
+
+      {/* ============== MAIN AREA ============== */}
+      <main className="main-area">
+        {/* Header bar */}
+        <header className="main-header">
+          <div className="flex items-center gap-3">
+            <h1 style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+              {mode === 'video' ? 'Preview de Vídeo Lenticular' : 'Preview de Imagem Lenticular'}
+            </h1>
+            {viewCount > 0 && (
+              <span className="badge badge-green">
+                {viewCount} vista{viewCount !== 1 ? 's' : ''} · {profile.numViews} entrelaçada{profile.numViews !== 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <ViewThumbnails />
+          </div>
+        </header>
+
+        {/* WebGL Preview Canvas */}
+        <VideoPreview />
+
+        {/* Timeline (video mode only) */}
+        <Timeline />
+      </main>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.tsx file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <ProjectProvider>
+      <AppContent />
+    </ProjectProvider>
   );
 }

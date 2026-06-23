@@ -1,0 +1,109 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")         // pooled (port 6543) – runtime
+  directUrl = env("DATABASE_URL_UNPOOLED") // direct (port 5432) – migrations
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum PlanType {
+  FREE
+  STARTER
+  CREATOR
+  STUDIO
+  AGENCY
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id               String           @id @default(uuid())
+  email            String           @unique
+  clerkUserId      String           @unique // Clerk user ID binding
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  plan             PlanType         @default(FREE)
+  gpuCredits       Int              @default(5) // Active credits
+  stripeCustomerId String?          @unique
+  
+  projects         Project[]
+  displayProfiles  DisplayProfile[]
+  jobs             Job[]
+}
+
+model DisplayProfile {
+  id                String   @id @default(uuid())
+  name              String
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime @default(now())
+  
+  // Display physical parameters
+  lpi               Float
+  physicalWidthMm   Float
+  panelWidth        Int
+  panelHeight       Int
+  offsetX           Float    @default(0.0)
+  offsetY           Float    @default(0.0)
+  angle             Float    @default(0.0)
+  stretch           Float    @default(1.0)
+  numViews          Int      @default(2)
+  isVertical        Boolean  @default(true)
+  interpolation     String   @default("bicubic") // nearest | bilinear | bicubic
+  
+  projects          Project[]
+}
+
+model Project {
+  id               String          @id @default(uuid())
+  name             String
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayProfileId String?
+  displayProfile   DisplayProfile? @relation(fields: [displayProfileId], references: [id])
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  
+  viewsConfig      Json            // Array of views paths (R2 URLs and metadata)
+  syncStrategy     Json?           // Target resolution, FPS, duration, crop bounds
+  
+  jobs             Job[]
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model Job {
+  id            String    @id @default(uuid())
+  projectId     String
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status        JobStatus @default(PENDING)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  completedAt   DateTime?
+  
+  creditCost    Int       @default(0)
+  runpodJobId   String?   @unique // ID from RunPod Serverless API
+  errorLog      String?   // Error logs on failure
+  outputFileUrl String?   // R2 Output URL for download
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+}
+
+// Idempotency table — prevents duplicate credit grants on webhook replay
+model ProcessedStripeEvent {
+  id          String   @id // Stripe event ID (evt_...)
+  processedAt DateTime @default(now())
+
+  @@index([processedAt])
+}
