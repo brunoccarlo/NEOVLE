@@ -181,26 +181,36 @@ export class TestPatternGenerator {
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, width, height);
 
-    // Calculate the fractional range for this view within a lenticule
-    const viewStart = viewIndex / numViews;
-    const viewEnd = (viewIndex + 1) / numViews;
-
     // Use ImageData for pixel-precise drawing
     const imageData = ctx.getImageData(0, 0, width, height);
     const data = imageData.data;
 
     const [r, g, b] = VIEW_COLORS[viewIndex % VIEW_COLORS.length];
 
-    for (let x = 0; x < width; x++) {
-      // Phase within lenticule [0, 1)
-      const phase = ((x % pitch) + pitch) % pitch / pitch;
+    // Center anchor: mirrors the corrected shader logic.
+    // Instead of `x % pitch` (which accumulates float error column-by-column),
+    // we compute the integer lenticule index and recover the intra-lenticule
+    // position by subtraction. This guarantees uniform stripe widths across
+    // the full frame, with any rounding adjustment at the extreme edges only.
+    const centerX = width / 2;
 
-      // Check if this pixel falls within this view's slice
-      if (phase >= viewStart && phase < viewEnd) {
+    for (let x = 0; x < width; x++) {
+      // Coordinate relative to center of frame
+      const coordFromCenter = x - centerX;
+      // Integer lenticule index (no drift across lenticules)
+      const lensIdx = Math.floor(coordFromCenter / pitch);
+      // Exact start of this lenticule
+      const lensStart = lensIdx * pitch;
+      // Position within the lenticule [0, pitch)
+      const within = coordFromCenter - lensStart;
+      // Slot index for this pixel — uniform division of [0, pitch)
+      const slotIndex = Math.floor((within * numViews) / pitch);
+
+      if (slotIndex === viewIndex) {
         // Draw a vertical line at this x for the full height
         for (let y = 0; y < height; y++) {
           const idx = (y * width + x) * 4;
-          data[idx] = r;
+          data[idx]     = r;
           data[idx + 1] = g;
           data[idx + 2] = b;
           data[idx + 3] = 255;
@@ -283,26 +293,38 @@ export class TestPatternGenerator {
 
     const [r, g, b] = VIEW_COLORS[viewIndex % VIEW_COLORS.length];
 
-    // Checker size = pitch / numViews (one checker per view slice)
-    // Use at least 1px to avoid zero-size checkers
-    const checkerSize = Math.max(1, Math.round(pitch / numViews));
+    // Stripe width per view: the exact float width of one view's slot within
+    // a lenticule. Using the same center-anchored integer-slot arithmetic as
+    // the corrected shader ensures the checkerboard aligns perfectly with the
+    // rendered interlace pattern.
+    const slotWidth = pitch / numViews; // float — can be fractional
 
-    // Phase offset per view so each view's checkerboard is spatially shifted
-    const phaseOffset = viewIndex * checkerSize;
+    // Center anchors for X and Y axes
+    const centerX = width / 2;
+    const centerY = height / 2;
 
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const cx = Math.floor((x + phaseOffset) / checkerSize);
-        const cy = Math.floor(y / checkerSize);
-        const isLight = (cx + cy) % 2 === 0;
+        // ── X axis: center-anchored integer slot (matches shader) ──────────
+        const coordX      = x - centerX;
+        const lensIdxX    = Math.floor(coordX / pitch);
+        const withinX     = coordX - lensIdxX * pitch; // [0, pitch)
+        const slotIdxX    = Math.floor((withinX * numViews) / pitch);
+
+        // ── Y axis: uniform checker row index ─────────────────────────────
+        const coordY   = y - centerY;
+        const checkerY = Math.floor(coordY / slotWidth);
+
+        // Checker: alternate on (slotIdxX + checkerY) parity, shifted per view
+        const isLight = ((slotIdxX + viewIndex + checkerY) % 2 + 2) % 2 === 0;
 
         const idx = (y * width + x) * 4;
         if (isLight) {
-          data[idx] = r;
+          data[idx]     = r;
           data[idx + 1] = g;
           data[idx + 2] = b;
         } else {
-          data[idx] = 0;
+          data[idx]     = 0;
           data[idx + 1] = 0;
           data[idx + 2] = 0;
         }

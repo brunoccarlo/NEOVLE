@@ -198,17 +198,42 @@ float luminance(vec3 c) {
 
 void main() {
     vec2 px = v_texcoord * u_resolution;
+
+    // ── Coordenada ajustada e âncora de centro ────────────────────────────
+    // A âncora no centro garante que o erro de sub-pixel residual (inevitável
+    // com pitch fracionário) seja distribuído simetricamente para as bordas do
+    // display, onde é menos perceptível, em vez de acumular da esquerda/topo.
     float adjusted_coord;
+    float center_anchor;
     if (u_lens_orientation == 1) {
+        // Lentes horizontais — padrão repete no eixo Y
         adjusted_coord = px.y;
+        center_anchor  = u_resolution.y * 0.5;
         if (u_angle != 0.0) adjusted_coord += px.x * tan(u_angle);
     } else {
+        // Lentes verticais — padrão repete no eixo X
         adjusted_coord = px.x;
+        center_anchor  = u_resolution.x * 0.5;
         if (u_angle != 0.0) adjusted_coord += px.y * tan(u_angle);
     }
     adjusted_coord *= u_stretch;
-    float phase = fract((adjusted_coord + u_offset) / u_pitch);
-    int view_index = int(phase * float(u_num_views));
+
+    // ── Cálculo de view_index por índice inteiro de lenticule ─────────────
+    // Em vez de fract(coord/pitch) — que acumula erro float ao longo da tela —
+    // calculamos: qual lenticule inteira contém este pixel, e qual slot dentro
+    // dela ele ocupa. Isso garante faixas de largura uniforme independentemente
+    // do pitch fracionário e do número de views.
+    //
+    //   coord_c   : posição relativa ao centro (reduz magnitude do erro float)
+    //   lens_idx  : índice inteiro da lenticule (floor, sem drift acumulativo)
+    //   lens_start: início exato da lenticule em coord_c
+    //   within    : posição dentro da lenticule [0, pitch) — sempre uniforme
+    //   view_index: slot de view por divisão exata dentro de [0, pitch)
+    float coord_c   = (adjusted_coord + u_offset) - center_anchor;
+    float lens_idx  = floor(coord_c / u_pitch);
+    float lens_start = lens_idx * u_pitch;
+    float within    = coord_c - lens_start; // evita fract() acumulativo
+    int view_index  = int(within * float(u_num_views) / u_pitch);
     view_index = clamp(view_index, 0, u_num_views - 1);
     if (u_show_single_view >= 0) {
         view_index = clamp(u_show_single_view, 0, u_num_views - 1);
